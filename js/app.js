@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '1.0.0';
+  const VERSION = '1.1.0';
   const D = window.LW_DATA;
   const STR = window.LW_STRINGS;
   const LIB = Object.fromEntries(D.DOMAINS.map(d => [d.key, d]));
@@ -722,6 +722,8 @@
     const d = domById(domId);
     const taken = new Set(state.activities.filter(a => a.status !== 'cancelled').map(a => a.libId).filter(Boolean));
     const sugg = d.key ? D.ACTIVITIES.filter(x => x.d === d.key) : [];
+    const suggIds = new Set(sugg.map(x => x.id));
+    const mine = state.activities.filter(a => a.domainId === d.id && a.status !== 'cancelled' && !(a.libId && suggIds.has(a.libId)));
     return `${sheetHead(t('addActivity'))}<div class="sheet-body">
       <div class="chips-scroll">${doms.map(x => `<button class="dchip ${x.id === domId ? 'on' : ''}" style="--c:${x.color}" data-act="libDomain" data-id="${x.id}">${esc(x.icon)} ${esc(dShort(x))}</button>`).join('')}</div>
       <h3 class="sub-h">${t('suggestedFor', { d: esc(dName(d)) })}</h3>
@@ -733,25 +735,46 @@
           <span class="type-ic">${typeIcon(s.type)}</span>
           <span class="item-body"><span class="item-title">${esc(L(s))}</span><span class="item-sub">${typeLabel(s.type)} · ${meta}</span>
           ${also.length ? `<span class="ripple">✨ ${t('alsoHelps')} ${also.map(x => esc(x.icon)).join(' ')}</span>` : ''}</span></button>
-          ${added ? `<span class="added">✓</span>` : `<button class="btn sm primary" data-act="libQuickAdd" data-lib="${s.id}" data-dom="${d.id}">${t('add')}</button>`}</div>`;
+          ${added ? `<span class="added">✓</span>` : `<button class="icon-btn sm" data-act="libCustomize" data-lib="${s.id}" data-dom="${d.id}" aria-label="${t('edit')}">✏️</button><button class="btn sm primary" data-act="libQuickAdd" data-lib="${s.id}" data-dom="${d.id}">${t('add')}</button>`}</div>`;
       }).join('')}</div>` : `<p class="muted">${t('noSuggestions')}</p>`}
-      <button class="btn ghost block" data-act="newCustomActivity" data-dom="${d.id}">✏️ ${t('createOwn')}</button>
-      <p class="hint center">${t('libHint')}</p></div>`;
+      ${sugg.length ? `<p class="hint center">${t('libHint')}</p>` : ''}
+      <h3 class="sub-h">${t('myOwnActivities')}</h3>
+      ${mine.length ? `<div class="list">${mine.map(a => `<div class="item pick on" style="--c:${d.color}"><button class="item-main" data-act="editActivity" data-id="${a.id}"><span class="pick-box">✓</span>
+        <span class="item-body"><span class="item-title">${esc(aTitle(a))}</span><span class="item-sub">${actSub(a)}</span></span></button>
+        <button class="icon-btn sm" data-act="editActivity" data-id="${a.id}" aria-label="${t('edit')}">✏️</button></div>`).join('')}</div>` : ''}
+      ${addOwnBox(d.id, 'libAddOwn')}
+      <p class="hint">${t('addOwnHint')}</p>
+      <button class="btn ghost block" data-act="newCustomActivity" data-dom="${d.id}">⚙️ ${t('createOwnMore')}</button></div>`;
   }
-  function newActivityFromLib(s, domId) {
+  function newActivityFromLib(s, domId, doms) {
+    const has = k => doms ? doms.some(d => d.id === k) : !!domById(k);
     const a = {
       id: uid(), domainId: domId, libId: s.id, title: { en: s.en, ar: s.ar }, customTitle: null, type: s.type,
-      also: s.also.map(k => domById(k) ? k : null).filter(x => x && x !== domId),
+      also: s.also.filter(k => has(k) && k !== domId),
       status: 'active', createdAt: today(), logs: [], steps: [], note: ''
     };
     if (s.type === 'habit') a.perWeek = s.perWeek;
     if (s.type === 'numeric') { a.target = s.target; a.unit = s.unit; a.mode = s.mode; }
     return a;
   }
+  const blankActivity = (domId, title) => ({ id: uid(), domainId: domId, libId: null, title: null, customTitle: title || '', type: 'habit', perWeek: 3, also: [], status: 'active', createdAt: today(), logs: [], steps: [], note: '', mode: 'monthly' });
+  // One-line summary of an activity (or a library suggestion): type · frequency / goal / due date
+  function actSub(a) {
+    const meta = a.type === 'habit' ? t('perWeekN', { n: a.perWeek || 3 })
+      : a.type === 'numeric' ? `${fmtNum(a.target)} ${esc(aUnit(a))} · ${a.mode === 'total' ? t('total') : t('perMonth')}`
+        : a.dueDate ? fmtDate(a.dueDate) : t('oneTime');
+    return `${typeIcon(a.type)} ${typeLabel(a.type)} · ${meta}`;
+  }
+  // Inline "add your own" box (Enter or ＋ adds it as a weekly habit; ✏️ then adjusts it)
+  function addOwnBox(domId, act) {
+    return `<div class="add-own"><input data-own="${domId}" data-enter="${act}" data-dom="${domId}" maxlength="80" placeholder="${t('addOwnPh')}" enterkeyhint="done">
+      <button class="btn sm primary" data-act="${act}" data-dom="${domId}" aria-label="${t('add')}">＋</button></div>`;
+  }
   // Editor
   function editorHtml() {
     const a = ui.ae.a; const isNew = ui.ae.isNew;
-    const doms = activeDomains();
+    const doms = ui.ae.ob ? obDomains() : activeDomains();
+    const stepsBox = isNew || ui.ae.ob;
     const unitStr = aUnit(a);
     return `${sheetHead(isNew ? t('newActivity') : t('editActivity'))}<div class="sheet-body">
       <label class="field"><span>${t('activityTitle')}</span><input id="ae-title" maxlength="80" value="${esc(aTitle(a))}" placeholder="${t('activityTitlePh')}"></label>
@@ -761,7 +784,7 @@
       <p class="hint">${t('typeHint_' + a.type)}</p></div>
       ${a.type === 'habit' ? `<div class="field"><span>${t('timesPerWeek')}</span><div class="stepper"><button class="btn sm" data-act="aePer" data-v="-1">−</button><b id="ae-per">${a.perWeek || 3}</b><button class="btn sm" data-act="aePer" data-v="1">＋</button></div></div>` : ''}
       ${a.type === 'milestone' ? `<label class="field"><span>${t('dueDateOpt')}</span><input type="date" id="ae-due" value="${a.dueDate || ''}"></label>
-        ${isNew ? `<label class="field"><span>${t('stepsOpt')}</span><textarea id="ae-steps" rows="3" placeholder="${t('stepsPh')}"></textarea></label>` : ''}` : ''}
+        ${stepsBox ? `<label class="field"><span>${t('stepsOpt')}</span><textarea id="ae-steps" rows="3" placeholder="${t('stepsPh')}">${ui.ae.ob ? esc(a.steps.map(x => x.t).join('\n')) : ''}</textarea></label>` : ''}` : ''}
       ${a.type === 'numeric' ? `<div class="row2"><label class="field"><span>${t('targetValue')}</span><input type="number" inputmode="decimal" step="any" id="ae-target" value="${a.target != null ? a.target : ''}"></label>
         <label class="field"><span>${t('unit')}</span><input id="ae-unit" maxlength="20" value="${esc(unitStr)}" placeholder="${t('unitPh')}"></label></div>
         <div class="field"><span>${t('goalPeriod')}</span><div class="seg"><button class="${a.mode !== 'total' ? 'on' : ''}" data-act="aeMode" data-v="monthly">${t('perMonth')}</button><button class="${a.mode === 'total' ? 'on' : ''}" data-act="aeMode" data-v="total">${t('totalForPeriod')}</button></div></div>` : ''}
@@ -780,8 +803,8 @@
     const un = v('ae-unit'); if (un != null) a._unit = un;
     const nt = v('ae-note'); if (nt != null) a.note = nt;
   }
-  function openEditor(a, isNew) {
-    ui.ae = { a: JSON.parse(JSON.stringify(a)), isNew };
+  function openEditor(a, isNew, ob) {
+    ui.ae = { a: JSON.parse(JSON.stringify(a)), isNew, ob: !!ob };
     ui.ae.a.also = ui.ae.a.also || []; ui.ae.a.logs = ui.ae.a.logs || []; ui.ae.a.steps = ui.ae.a.steps || [];
     if (!ui.ae.a.perWeek) ui.ae.a.perWeek = 3;
     if (!ui.ae.a.mode) ui.ae.a.mode = 'monthly';
@@ -1102,7 +1125,7 @@
     return {
       step: 0, lang: detectLang(), name: '', preset: '12m', start: pd.start, end: pd.end,
       domains: D.DOMAINS.map(d => ({ id: d.key, key: d.key, name: null, icon: d.icon, color: d.color, on: d.core, importance: 3, target: null, q: null })),
-      scores: {}, deep: {}, deepOpen: {}, picks: [], letter: ''
+      scores: {}, deep: {}, deepOpen: {}, acts: [], letter: ''
     };
   }
   function saveDraft() { try { localStorage.setItem(DRAFT, JSON.stringify(ui.ob)); } catch (e) { /* ignore */ } }
@@ -1115,6 +1138,11 @@
   function obName(d) { return d.name || (d.key ? L(LIB[d.key].name) : ''); }
   VIEWS.onboarding = function () {
     if (!ui.ob) { try { ui.ob = JSON.parse(localStorage.getItem(DRAFT) || 'null'); } catch (e) { ui.ob = null; } if (!ui.ob) ui.ob = newOb(); }
+    if (!ui.ob.acts) { // drafts saved by v1.0 kept only library ids
+      const ds = ui.ob.domains.filter(d => d.on);
+      ui.ob.acts = (ui.ob.picks || []).map(id => ACTLIB[id]).filter(x => x && ds.some(d => d.id === x.d)).map(x => newActivityFromLib(x, x.d, ds));
+      delete ui.ob.picks;
+    }
     const ob = ui.ob; state.settings.lang = ob.lang; applyChrome();
     const steps = [obWelcome, obAbout, obDomainsStep, obImportance, obCurrent, obTargets, obActivities, obFinish];
     const total = steps.length; const st = clamp(ob.step, 0, total - 1);
@@ -1191,13 +1219,29 @@
     const ob = ui.ob; const doms = obDomains();
     const pr = doms.map(d => ({ d, p: Math.max(0, d.target - obScore(d)) * d.importance })).sort((a, b) => b.p - a.p);
     const showAll = ob.showAllActs;
-    const list = (showAll ? pr : pr.slice(0, 3)).filter(x => x.d.key);
+    const list = showAll ? pr : pr.slice(0, 3);
     return `<h2 class="ob-h">${t('obActTitle')}</h2><p class="muted">${t('obActSub')}</p>
-      ${list.map((x, i) => `<section class="card"><div class="group-h" style="--c:${x.d.color}">${!showAll || i < 3 ? `<span class="rank">${i + 1}</span>` : ''}${esc(x.d.icon)} ${esc(obName(x.d))}</div>
-        <div class="list">${D.ACTIVITIES.filter(a => a.d === x.d.key).map(a => { const on = ob.picks.includes(a.id); return `<button class="item pick ${on ? 'on' : ''}" data-act="obPick" data-id="${a.id}" style="--c:${x.d.color}">
-          <span class="pick-box">${on ? '✓' : ''}</span><span class="item-body"><span class="item-title">${esc(L(a))}</span><span class="item-sub">${typeIcon(a.type)} ${typeLabel(a.type)}${a.type === 'habit' ? ' · ' + t('perWeekN', { n: a.perWeek }) : ''}</span></span></button>`; }).join('')}</div></section>`).join('')}
+      ${list.map((x, i) => {
+        const d = x.d;
+        const sugg = d.key ? D.ACTIVITIES.filter(a => a.d === d.key) : [];
+        const suggIds = new Set(sugg.map(s => s.id));
+        const mine = ob.acts.filter(a => a.domainId === d.id && !(a.libId && suggIds.has(a.libId)));
+        return `<section class="card"><div class="group-h" style="--c:${d.color}">${!showAll || i < 3 ? `<span class="rank">${i + 1}</span>` : ''}${esc(d.icon)} ${esc(obName(d))}</div>
+        <div class="list">${sugg.map(s => {
+          const a = ob.acts.find(y => y.libId === s.id && y.domainId === d.id);
+          return `<div class="item pick ${a ? 'on' : ''}" style="--c:${d.color}"><button class="item-main" data-act="obPick" data-lib="${s.id}" data-dom="${d.id}">
+          <span class="pick-box">${a ? '✓' : ''}</span><span class="item-body"><span class="item-title">${esc(a ? aTitle(a) : L(s))}</span><span class="item-sub">${actSub(a || s)}</span></span></button>
+          <button class="icon-btn sm" data-act="obEditAct" data-lib="${s.id}" data-dom="${d.id}" aria-label="${t('edit')}">✏️</button></div>`;
+        }).join('')}
+        ${mine.map(a => `<div class="item pick on own" style="--c:${d.color}"><button class="item-main" data-act="obEditAct" data-id="${a.id}">
+          <span class="pick-box">✓</span><span class="item-body"><span class="item-title">${esc(aTitle(a))}</span><span class="item-sub">${actSub(a)}</span></span></button>
+          <button class="icon-btn sm" data-act="obEditAct" data-id="${a.id}" aria-label="${t('edit')}">✏️</button>
+          <button class="icon-btn sm" data-act="obRemoveAct" data-id="${a.id}" aria-label="${t('remove')}">✕</button></div>`).join('')}</div>
+        ${addOwnBox(d.id, 'obAddOwn')}</section>`;
+      }).join('')}
+      <p class="hint center">${t('addOwnHint')}</p>
       <button class="btn ghost block" data-act="obShowAll">${showAll ? t('showFocusOnly') : t('showAllDomains')}</button>
-      <p class="hint center">${t('pickedN', { n: ob.picks.length })} · ${t('canChangeLater')}</p>`;
+      <p class="hint center">${t('pickedN', { n: ob.acts.length })} · ${t('canChangeLater')}</p>`;
   }
   function obFinish() {
     return `<div class="center"><div class="big-emoji">✉️</div><h2 class="ob-h">${t('obLetterTitle')}</h2><p class="muted">${t('obLetterSub')}</p></div>
@@ -1213,7 +1257,10 @@
     obDomains().forEach(d => { scores[d.id] = obScore(d); methods[d.id] = ob.deepOpen[d.id] ? 'deep' : 'quick'; if (ob.deepOpen[d.id]) answers[d.id] = ob.deep[d.id]; });
     s.assessments.push({ id: uid(), date: ob.start <= today() ? ob.start : today(), ts: Date.now(), type: 'quick', scores, methods, answers, note: '', baseline: true });
     state = s;
-    ob.picks.forEach(id => { const lib = ACTLIB[id]; if (lib && domById(lib.d)) state.activities.push(newActivityFromLib(lib, lib.d)); });
+    (ob.acts || []).forEach(a => {
+      if (!domById(a.domainId)) return; // its domain was switched off after picking
+      state.activities.push(Object.assign({}, a, { also: (a.also || []).filter(k => domById(k) && k !== a.domainId), createdAt: today(), status: 'active', logs: [] }));
+    });
     if (ob.letter.trim()) state.letter = { text: ob.letter.trim(), written: today(), openOn: ob.end, opened: false };
     state.onboarded = true;
     save(true); requestPersistence();
@@ -1367,7 +1414,14 @@
     if (sheetStack.length) refreshSheet(librarySheetHtml(el.dataset.dom)); rerender();
   };
   A.libCustomize = el => { const a = newActivityFromLib(ACTLIB[el.dataset.lib], el.dataset.dom); openEditor(a, true); };
-  A.newCustomActivity = el => openEditor({ id: uid(), domainId: el.dataset.dom || activeDomains()[0].id, libId: null, title: null, customTitle: '', type: 'habit', perWeek: 3, also: [], status: 'active', createdAt: today(), logs: [], steps: [], note: '', mode: 'monthly' }, true);
+  A.newCustomActivity = el => openEditor(blankActivity(el.dataset.dom || activeDomains()[0].id, ''), true);
+  A.libAddOwn = el => {
+    const sh = sheetStack[sheetStack.length - 1]; const dom = el.dataset.dom;
+    const inp = $(`[data-own="${dom}"]`, sh); const v = inp ? inp.value.trim() : '';
+    if (!v) { if (inp) inp.focus(); toast('⚠️ ' + t('titleRequired')); return; }
+    state.activities.push(blankActivity(dom, v)); save(); toast('✅ ' + t('activityAdded'));
+    refreshSheet(librarySheetHtml(dom)); rerender();
+  };
   A.editActivity = el => openEditor(actById(el.dataset.id), false);
   A.aeType = el => { readEditorInputs(); ui.ae.a.type = el.dataset.v; refreshEditor(); };
   A.aeMode = el => { readEditorInputs(); ui.ae.a.mode = el.dataset.v; refreshEditor(); };
@@ -1385,12 +1439,14 @@
       const u = (a._unit != null ? a._unit : aUnit(a)).trim();
       if (!(a.unit && typeof a.unit === 'object' && (u === a.unit.en || u === a.unit.ar))) a.unit = u;
     }
-    if (a.type === 'milestone' && a._steps) a.steps = a.steps.concat(a._steps.split('\n').map(x => x.trim()).filter(Boolean).map(x => ({ id: uid(), t: x, done: false })));
+    const newSteps = a.type === 'milestone' && a._steps != null ? a._steps.split('\n').map(x => x.trim()).filter(Boolean).map(x => ({ id: uid(), t: x, done: false })) : null;
+    if (newSteps) a.steps = ui.ae.ob ? newSteps : a.steps.concat(newSteps);
     a.also = (a.also || []).filter(x => x !== a.domainId);
     delete a._title; delete a._steps; delete a._unit;
-    const i = state.activities.findIndex(x => x.id === a.id);
-    if (i >= 0) state.activities[i] = a; else state.activities.push(a);
-    save();
+    const list = ui.ae.ob ? ui.ob.acts : state.activities;
+    const i = list.findIndex(x => x.id === a.id);
+    if (i >= 0) list[i] = a; else list.push(a);
+    if (ui.ae.ob) saveDraft(); else save();
     closeAllSheets(() => { rerender(); toast('✅ ' + t(ui.ae && ui.ae.isNew ? 'activityAdded' : 'saved')); });
   };
   A.openActivity = el => { const a = actById(el.dataset.id); if (a) openSheet(activitySheetHtml(a)); };
@@ -1564,7 +1620,34 @@
     else { ob.scores[id] = Math.round(obScore(d)); ob.deepOpen[id] = false; }
     saveDraft(); rerender();
   };
-  A.obPick = el => { const ob = ui.ob; const id = el.dataset.id; ob.picks = ob.picks.includes(id) ? ob.picks.filter(x => x !== id) : ob.picks.concat(id); saveDraft(); el.classList.toggle('on'); el.querySelector('.pick-box').textContent = ob.picks.includes(id) ? '✓' : ''; const h = $('.ob-step .hint.center'); if (h) h.textContent = `${t('pickedN', { n: ob.picks.length })} · ${t('canChangeLater')}`; };
+  // Re-render the setup step without losing text typed in the "add your own" boxes
+  function obRerender() {
+    const typed = {}; $$('[data-own]').forEach(i => { if (i.value) typed[i.dataset.own] = i.value; });
+    rerender();
+    Object.keys(typed).forEach(k => { const i = $(`[data-own="${k}"]`); if (i) i.value = typed[k]; });
+  }
+  A.obPick = el => {
+    const ob = ui.ob; const { lib, dom } = el.dataset;
+    const i = ob.acts.findIndex(a => a.libId === lib && a.domainId === dom);
+    if (i >= 0) ob.acts.splice(i, 1); else if (ACTLIB[lib]) ob.acts.push(newActivityFromLib(ACTLIB[lib], dom, obDomains()));
+    saveDraft(); obRerender();
+  };
+  A.obEditAct = el => {
+    const ob = ui.ob; let a = null, isNew = false;
+    if (el.dataset.id) a = ob.acts.find(x => x.id === el.dataset.id);
+    else {
+      a = ob.acts.find(x => x.libId === el.dataset.lib && x.domainId === el.dataset.dom);
+      if (!a && ACTLIB[el.dataset.lib]) { a = newActivityFromLib(ACTLIB[el.dataset.lib], el.dataset.dom, obDomains()); isNew = true; }
+    }
+    if (a) openEditor(a, isNew, true);
+  };
+  A.obRemoveAct = el => { ui.ob.acts = ui.ob.acts.filter(x => x.id !== el.dataset.id); saveDraft(); obRerender(); };
+  A.obAddOwn = el => {
+    const dom = el.dataset.dom; const inp = $(`[data-own="${dom}"]`); const v = inp ? inp.value.trim() : '';
+    if (!v) { if (inp) inp.focus(); toast('⚠️ ' + t('titleRequired')); return; }
+    inp.value = '';
+    ui.ob.acts.push(blankActivity(dom, v)); saveDraft(); obRerender(); toast('✅ ' + t('activityAdded'));
+  };
   A.obShowAll = () => { ui.ob.showAllActs = !ui.ob.showAllActs; saveDraft(); rerender(); };
 
   // Inputs
@@ -1616,6 +1699,10 @@
     fn(el, e);
   });
   const onChangeOnly = el => el.type === 'file' || el.type === 'checkbox' || el.type === 'date' || el.tagName === 'SELECT';
+  document.addEventListener('keydown', e => {
+    const el = e.target;
+    if (e.key === 'Enter' && !e.isComposing && el.dataset && el.dataset.enter && A[el.dataset.enter]) { e.preventDefault(); A[el.dataset.enter](el); }
+  });
   document.addEventListener('input', e => { const el = e.target.closest('[data-in]'); if (el && IN[el.dataset.in] && !onChangeOnly(el)) IN[el.dataset.in](el, e); });
   document.addEventListener('change', e => { const el = e.target.closest('[data-in]'); if (el && IN[el.dataset.in] && onChangeOnly(el)) IN[el.dataset.in](el, e); });
   window.addEventListener('hashchange', () => {
