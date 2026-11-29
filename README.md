@@ -41,9 +41,20 @@ Then open http://localhost:5173. On localhost the offline cache is switched off 
 
 ## Releasing an update
 
+Live address: **https://b4bahla.github.io/life-wheel/** (GitHub Pages, served from the `gh-pages` branch, which contains only the `app` folder).
+
 1. Change `VERSION` in `app/js/app.js` and `CACHE` in `app/sw.js` to the same new number (for example `1.0.1`).
-2. Upload the `app` folder again.
-3. The next time each phone opens the app it shows "A new version is available → Update". Their data is not touched.
+2. Commit, then publish:
+
+   ```powershell
+   git push origin main
+   ```
+
+   ```powershell
+   git push origin "$(git subtree split --prefix app main):refs/heads/gh-pages" --force
+   ```
+
+3. The site updates within a minute or two. The next time each phone opens the app it shows "A new version is available → Update". Their data is not touched.
 
 ## How relatives install it
 
