@@ -9,7 +9,7 @@ It installs from a link onto Android and iPhone home screens. There is no app st
 |---|---|
 | **Measure** | 9 default domains (up to 12, custom ones too). Score each with a quick 1–10 slider or 4 deep-assessment questions. Each domain also has an importance rating (1–5). |
 | **Plan** | A target score per domain, a chosen period (12 months recommended), and focus suggestions ranked by importance × gap. |
-| **Act** | 81 suggested activities (habits, milestones, number goals), each editable, pausable, cancellable or deletable, plus activities you create yourself. "Ripple" tags show activities that help several domains. |
+| **Act** | 81 suggested activities (habits, milestones, number goals), each adjustable before or after adding (name, type, frequency, goal), pausable, cancellable or deletable, plus your own activities typed straight into the box under each domain. "Ripple" tags show activities that help several domains. |
 | **Track** | Monthly quick check-ins and quarterly deep assessments, score history, an end-of-period projection, momentum, streaks, a 12-week habit calendar. |
 | **Motivate** | Rotating personal messages based on your own data, daily quotes, 12 badges, confetti, a sealed letter to your future self, and a shareable picture of your wheel. |
 | **Protect data** | Data is saved twice on the phone (localStorage + IndexedDB), with 7 automatic daily snapshots, backup and restore to a file, and a request for persistent storage. |
