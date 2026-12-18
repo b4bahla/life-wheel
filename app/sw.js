@@ -1,7 +1,7 @@
 /* Wheel of Life — service worker: caches the app shell for offline use.
    User data lives in localStorage/IndexedDB and is never touched here.
    Bump CACHE when releasing a new version so phones pick up the update. */
-const CACHE = 'lifewheel-v1.1.0';
+const CACHE = 'lifewheel-v1.2.0';
 const ASSETS = [
   './', './index.html', './manifest.webmanifest',
   './css/styles.css', './js/data.js', './js/i18n.js', './js/app.js',

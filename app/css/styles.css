@@ -407,6 +407,9 @@ input[type="date"] { min-width: 0; padding-inline: 10px; font-size: .95rem; }
 .pick.on { border-color: var(--c); background: color-mix(in srgb, var(--c) 10%, var(--card2)); }
 .pick-box { width: 26px; height: 26px; flex: none; border-radius: 8px; border: 2px solid var(--c); display: grid; place-items: center; color: #fff; font-weight: 900; font-size: .85rem; }
 .pick.on .pick-box { background: var(--c); }
+.pick.taken { opacity: .55; }
+.pick.taken .pick-box { background: var(--muted); border-color: var(--muted); }
+.added small { font-size: .8rem; margin-inline-start: 2px; }
 .big-emoji { font-size: 3.4rem; }
 
 /* Editors */

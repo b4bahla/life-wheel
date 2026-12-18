@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '1.1.0';
+  const VERSION = '1.2.0';
   const D = window.LW_DATA;
   const STR = window.LW_STRINGS;
   const LIB = Object.fromEntries(D.DOMAINS.map(d => [d.key, d]));
@@ -728,19 +728,20 @@
       <div class="chips-scroll">${doms.map(x => `<button class="dchip ${x.id === domId ? 'on' : ''}" style="--c:${x.color}" data-act="libDomain" data-id="${x.id}">${esc(x.icon)} ${esc(dShort(x))}</button>`).join('')}</div>
       <h3 class="sub-h">${t('suggestedFor', { d: esc(dName(d)) })}</h3>
       ${sugg.length ? `<div class="list">${sugg.map(s => {
-        const added = taken.has(s.id);
+        const same = findSame(state.activities, libCand(s)); const added = taken.has(s.id) || !!same;
+        const inDom = same && same.domainId !== d.id ? domById(same.domainId) : null;
         const meta = s.type === 'habit' ? t('perWeekN', { n: s.perWeek }) : s.type === 'numeric' ? `${fmtNum(s.target)} ${L(s.unit)} · ${s.mode === 'monthly' ? t('perMonth') : t('total')}` : t('oneTime');
         const also = s.also.map(k => domById(k)).filter(Boolean);
         return `<div class="item sugg"><button class="item-main" data-act="libCustomize" data-lib="${s.id}" data-dom="${d.id}">
           <span class="type-ic">${typeIcon(s.type)}</span>
           <span class="item-body"><span class="item-title">${esc(L(s))}</span><span class="item-sub">${typeLabel(s.type)} · ${meta}</span>
           ${also.length ? `<span class="ripple">✨ ${t('alsoHelps')} ${also.map(x => esc(x.icon)).join(' ')}</span>` : ''}</span></button>
-          ${added ? `<span class="added">✓</span>` : `<button class="icon-btn sm" data-act="libCustomize" data-lib="${s.id}" data-dom="${d.id}" aria-label="${t('edit')}">✏️</button><button class="btn sm primary" data-act="libQuickAdd" data-lib="${s.id}" data-dom="${d.id}">${t('add')}</button>`}</div>`;
+          ${added ? `<span class="added" ${inDom ? `title="${esc(t('chosenUnder', { d: dName(inDom) }))}"` : ''}>✓${inDom ? `<small>${esc(inDom.icon)}</small>` : ''}</span>` : `<button class="icon-btn sm" data-act="libCustomize" data-lib="${s.id}" data-dom="${d.id}" aria-label="${t('edit')}">✏️</button><button class="btn sm primary" data-act="libQuickAdd" data-lib="${s.id}" data-dom="${d.id}">${t('add')}</button>`}</div>`;
       }).join('')}</div>` : `<p class="muted">${t('noSuggestions')}</p>`}
       ${sugg.length ? `<p class="hint center">${t('libHint')}</p>` : ''}
       <h3 class="sub-h">${t('myOwnActivities')}</h3>
       ${mine.length ? `<div class="list">${mine.map(a => `<div class="item pick on" style="--c:${d.color}"><button class="item-main" data-act="editActivity" data-id="${a.id}"><span class="pick-box">✓</span>
-        <span class="item-body"><span class="item-title">${esc(aTitle(a))}</span><span class="item-sub">${actSub(a)}</span></span></button>
+        <span class="item-body"><span class="item-title">${esc(aTitle(a))}</span><span class="item-sub">${planSub(a)}</span></span></button>
         <button class="icon-btn sm" data-act="editActivity" data-id="${a.id}" aria-label="${t('edit')}">✏️</button></div>`).join('')}</div>` : ''}
       ${addOwnBox(d.id, 'libAddOwn')}
       <p class="hint">${t('addOwnHint')}</p>
@@ -757,9 +758,23 @@
     if (s.type === 'numeric') { a.target = s.target; a.unit = s.unit; a.mode = s.mode; }
     return a;
   }
+  // ---- One activity, one domain: the same idea (or the same name) is never chosen twice ----
+  const normT = x => String(x || '').toLowerCase().replace(/[\u0660-\u0669\u06F0-\u06F9]/g, c => String(c.charCodeAt(0) & 15)).replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  function actNames(a) {
+    const lib = a.libId && ACTLIB[a.libId];
+    return [a.customTitle, a.title && a.title.en, a.title && a.title.ar, lib && lib.en, lib && lib.ar].filter(Boolean).map(normT).filter(Boolean);
+  }
+  const libCand = x => ({ id: null, libId: x.id, title: { en: x.en, ar: x.ar } });
+  // The activity in `list` that is the same as `cand` (same suggested idea, or same name in either language)
+  function findSame(list, cand) {
+    const names = new Set(actNames(cand));
+    return list.find(a => a.id !== cand.id && a.status !== 'cancelled' && ((cand.libId && a.libId === cand.libId) || actNames(a).some(n => names.has(n))));
+  }
+  function domOf(a) { return ui.ob && !state.onboarded ? ui.ob.domains.find(d => d.id === a.domainId) : domById(a.domainId); }
+  function sameToast(a) { const d = domOf(a); toast('⚠️ ' + t('alreadyChosen', { d: d ? dName(d) : '' })); }
   const blankActivity = (domId, title) => ({ id: uid(), domainId: domId, libId: null, title: null, customTitle: title || '', type: 'habit', perWeek: 3, also: [], status: 'active', createdAt: today(), logs: [], steps: [], note: '', mode: 'monthly' });
-  // One-line summary of an activity (or a library suggestion): type · frequency / goal / due date
-  function actSub(a) {
+  // One-line plan summary of an activity (or a library suggestion): type · frequency / goal / due date
+  function planSub(a) {
     const meta = a.type === 'habit' ? t('perWeekN', { n: a.perWeek || 3 })
       : a.type === 'numeric' ? `${fmtNum(a.target)} ${esc(aUnit(a))} · ${a.mode === 'total' ? t('total') : t('perMonth')}`
         : a.dueDate ? fmtDate(a.dueDate) : t('oneTime');
@@ -854,7 +869,7 @@
     const mom = momentum(d.id);
     const acts = state.activities.filter(a => actDomains(a).includes(d.id) && a.status !== 'cancelled');
     const taken = new Set(state.activities.filter(a => a.status !== 'cancelled').map(a => a.libId));
-    const sugg = d.key ? D.ACTIVITIES.filter(x => x.d === d.key && !taken.has(x.id)).slice(0, 3) : [];
+    const sugg = d.key ? D.ACTIVITIES.filter(x => x.d === d.key && !taken.has(x.id) && !findSame(state.activities, libCand(x))).slice(0, 3) : [];
     const span = diffDays(p.start, p.end);
     const chart = lineChart({
       x0: 0, x1: span, target: d.target,
@@ -1229,12 +1244,18 @@
         return `<section class="card"><div class="group-h" style="--c:${d.color}">${!showAll || i < 3 ? `<span class="rank">${i + 1}</span>` : ''}${esc(d.icon)} ${esc(obName(d))}</div>
         <div class="list">${sugg.map(s => {
           const a = ob.acts.find(y => y.libId === s.id && y.domainId === d.id);
+          const other = a ? null : findSame(ob.acts, libCand(s));
+          if (other) {
+            const od = doms.find(y => y.id === other.domainId);
+            return `<div class="item pick taken" style="--c:${d.color}"><span class="pick-box">✓</span><span class="item-body"><span class="item-title">${esc(L(s))}</span>
+            <span class="item-sub">🔒 ${esc(t('chosenUnder', { d: od ? obName(od) : '' }))}</span></span></div>`;
+          }
           return `<div class="item pick ${a ? 'on' : ''}" style="--c:${d.color}"><button class="item-main" data-act="obPick" data-lib="${s.id}" data-dom="${d.id}">
-          <span class="pick-box">${a ? '✓' : ''}</span><span class="item-body"><span class="item-title">${esc(a ? aTitle(a) : L(s))}</span><span class="item-sub">${actSub(a || s)}</span></span></button>
+          <span class="pick-box">${a ? '✓' : ''}</span><span class="item-body"><span class="item-title">${esc(a ? aTitle(a) : L(s))}</span><span class="item-sub">${planSub(a || s)}</span></span></button>
           <button class="icon-btn sm" data-act="obEditAct" data-lib="${s.id}" data-dom="${d.id}" aria-label="${t('edit')}">✏️</button></div>`;
         }).join('')}
         ${mine.map(a => `<div class="item pick on own" style="--c:${d.color}"><button class="item-main" data-act="obEditAct" data-id="${a.id}">
-          <span class="pick-box">✓</span><span class="item-body"><span class="item-title">${esc(aTitle(a))}</span><span class="item-sub">${actSub(a)}</span></span></button>
+          <span class="pick-box">✓</span><span class="item-body"><span class="item-title">${esc(aTitle(a))}</span><span class="item-sub">${planSub(a)}</span></span></button>
           <button class="icon-btn sm" data-act="obEditAct" data-id="${a.id}" aria-label="${t('edit')}">✏️</button>
           <button class="icon-btn sm" data-act="obRemoveAct" data-id="${a.id}" aria-label="${t('remove')}">✕</button></div>`).join('')}</div>
         ${addOwnBox(d.id, 'obAddOwn')}</section>`;
@@ -1409,16 +1430,21 @@
   A.addActivity = el => openSheet(librarySheetHtml(el.dataset.dom || (ui.actDomain !== 'all' ? ui.actDomain : null)));
   A.libDomain = el => refreshSheet(librarySheetHtml(el.dataset.id));
   A.libQuickAdd = el => {
-    const s = ACTLIB[el.dataset.lib]; const a = newActivityFromLib(s, el.dataset.dom);
+    const s = ACTLIB[el.dataset.lib]; const same = findSame(state.activities, libCand(s)); if (same) { sameToast(same); return; }
+    const a = newActivityFromLib(s, el.dataset.dom);
     state.activities.push(a); save(); toast('✅ ' + t('activityAdded'));
     if (sheetStack.length) refreshSheet(librarySheetHtml(el.dataset.dom)); rerender();
   };
-  A.libCustomize = el => { const a = newActivityFromLib(ACTLIB[el.dataset.lib], el.dataset.dom); openEditor(a, true); };
+  A.libCustomize = el => {
+    const s = ACTLIB[el.dataset.lib]; const same = findSame(state.activities, libCand(s)); if (same) { sameToast(same); return; }
+    openEditor(newActivityFromLib(s, el.dataset.dom), true);
+  };
   A.newCustomActivity = el => openEditor(blankActivity(el.dataset.dom || activeDomains()[0].id, ''), true);
   A.libAddOwn = el => {
     const sh = sheetStack[sheetStack.length - 1]; const dom = el.dataset.dom;
     const inp = $(`[data-own="${dom}"]`, sh); const v = inp ? inp.value.trim() : '';
     if (!v) { if (inp) inp.focus(); toast('⚠️ ' + t('titleRequired')); return; }
+    const same = findSame(state.activities, { id: null, customTitle: v }); if (same) { sameToast(same); return; }
     state.activities.push(blankActivity(dom, v)); save(); toast('✅ ' + t('activityAdded'));
     refreshSheet(librarySheetHtml(dom)); rerender();
   };
@@ -1434,6 +1460,7 @@
     const libTitle = a.title ? L(a.title) : null;
     a.customTitle = libTitle && (title === a.title.en || title === a.title.ar) ? null : title;
     if (!a.title && !a.customTitle) a.customTitle = title;
+    { const same = findSame(ui.ae.ob ? ui.ob.acts : state.activities, a); if (same) { sameToast(same); return; } }
     if (a.type === 'numeric') {
       if (!(a.target > 0)) { toast('⚠️ ' + t('targetRequired')); return; }
       const u = (a._unit != null ? a._unit : aUnit(a)).trim();
@@ -1629,7 +1656,8 @@
   A.obPick = el => {
     const ob = ui.ob; const { lib, dom } = el.dataset;
     const i = ob.acts.findIndex(a => a.libId === lib && a.domainId === dom);
-    if (i >= 0) ob.acts.splice(i, 1); else if (ACTLIB[lib]) ob.acts.push(newActivityFromLib(ACTLIB[lib], dom, obDomains()));
+    if (i >= 0) ob.acts.splice(i, 1);
+    else if (ACTLIB[lib]) { const same = findSame(ob.acts, libCand(ACTLIB[lib])); if (same) { sameToast(same); return; } ob.acts.push(newActivityFromLib(ACTLIB[lib], dom, obDomains())); }
     saveDraft(); obRerender();
   };
   A.obEditAct = el => {
@@ -1637,7 +1665,10 @@
     if (el.dataset.id) a = ob.acts.find(x => x.id === el.dataset.id);
     else {
       a = ob.acts.find(x => x.libId === el.dataset.lib && x.domainId === el.dataset.dom);
-      if (!a && ACTLIB[el.dataset.lib]) { a = newActivityFromLib(ACTLIB[el.dataset.lib], el.dataset.dom, obDomains()); isNew = true; }
+      if (!a && ACTLIB[el.dataset.lib]) {
+        const same = findSame(ob.acts, libCand(ACTLIB[el.dataset.lib])); if (same) { sameToast(same); return; }
+        a = newActivityFromLib(ACTLIB[el.dataset.lib], el.dataset.dom, obDomains()); isNew = true;
+      }
     }
     if (a) openEditor(a, isNew, true);
   };
@@ -1645,6 +1676,7 @@
   A.obAddOwn = el => {
     const dom = el.dataset.dom; const inp = $(`[data-own="${dom}"]`); const v = inp ? inp.value.trim() : '';
     if (!v) { if (inp) inp.focus(); toast('⚠️ ' + t('titleRequired')); return; }
+    const same = findSame(ui.ob.acts, { id: null, customTitle: v }); if (same) { sameToast(same); return; }
     inp.value = '';
     ui.ob.acts.push(blankActivity(dom, v)); saveDraft(); obRerender(); toast('✅ ' + t('activityAdded'));
   };

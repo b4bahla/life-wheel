@@ -9,7 +9,7 @@ It installs from a link onto Android and iPhone home screens. There is no app st
 |---|---|
 | **Measure** | 9 default domains (up to 12, custom ones too). Score each with a quick 1–10 slider or 4 deep-assessment questions. Each domain also has an importance rating (1–5). |
 | **Plan** | A target score per domain, a chosen period (12 months recommended), and focus suggestions ranked by importance × gap. |
-| **Act** | 81 suggested activities (habits, milestones, number goals), each adjustable before or after adding (name, type, frequency, goal), pausable, cancellable or deletable, plus your own activities typed straight into the box under each domain. "Ripple" tags show activities that help several domains. |
+| **Act** | 144 suggested activities, 9–14 per domain and never the same idea in two domains, (habits, milestones, number goals), each adjustable before or after adding (name, type, frequency, goal), pausable, cancellable or deletable, plus your own activities typed straight into the box under each domain. Each activity belongs to one domain: the app refuses to add the same idea or name twice. "Ripple" tags show activities that help several domains. |
 | **Track** | Monthly quick check-ins and quarterly deep assessments, score history, an end-of-period projection, momentum, streaks, a 12-week habit calendar. |
 | **Motivate** | Rotating personal messages based on your own data, daily quotes, 12 badges, confetti, a sealed letter to your future self, and a shareable picture of your wheel. |
 | **Protect data** | Data is saved twice on the phone (localStorage + IndexedDB), with 7 automatic daily snapshots, backup and restore to a file, and a request for persistent storage. |
@@ -29,6 +29,7 @@ app/                 ← the whole website (deploy this folder as-is)
 docs/01-domains.md   ← agreed domain specification
 tools/serve.js       ← local test server
 tools/make-icons.js  ← regenerates the icons
+tools/check-activities.js ← checks suggested activities for repeats
 ```
 
 ## Run locally
@@ -43,6 +44,7 @@ Then open http://localhost:5173. On localhost the offline cache is switched off 
 
 Live address: **https://b4bahla.github.io/life-wheel/** (GitHub Pages, served from the `gh-pages` branch, which contains only the `app` folder).
 
+1. If you edited the suggested activities, run `node tools/check-activities.js` first.
 1. Change `VERSION` in `app/js/app.js` and `CACHE` in `app/sw.js` to the same new number (for example `1.0.1`).
 2. Commit, then publish:
 
